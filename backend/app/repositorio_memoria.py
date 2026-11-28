@@ -68,11 +68,14 @@ class MemoriaRepositorio(Repositorio):
                 ("demo", "Loja de Demonstração", ["demo.invalid"], "demo", r"^https://demo\.invalid/"),
                 ("aliexpress", "AliExpress", ["s.click.aliexpress.com", "pt.aliexpress.com", "aliexpress.com"], "desativado", None),
                 ("amazon", "Amazon", ["amzn.to", "www.amazon.com.br", "amazon.com.br"], "desativado", None),
-                ("magalu", "Magalu", [], "manual", None)]:
+                ("magalu", "Magalu", [], "manual", None),
+                ("awin", "Awin", ["awin1.com", "tidd.ly"], "desativado",
+                 r"^https://(www\.awin1\.com/cread\.php\?\S+|tidd\.ly/[A-Za-z0-9]+)")]:
             destino = {"shopee": ["shopee.com.br"], "mercado_livre": ["mercadolivre.com.br", "mercadolivre.com"]}.get(codigo, [])
             self.t["marketplaces"].append({"id": self._id(), "codigo": codigo, "nome": nome, "padrao_afiliado": padrao,
                                            "dominios_afiliado": doms, "modo": modo, "ativo": True, "dominios_destino": destino,
-                                           "parametros_afiliado": [], "id_afiliado": None})
+                                           "parametros_afiliado": ["awinaffid"] if codigo == "awin" else [],
+                                           "id_afiliado": None, "atribuicao_no_caminho": codigo == "awin"})
         for codigo, tipo, limite in [("telegram", "telegram", 200), ("instagram_story", "instagram_story", 45),
                                      ("instagram_feed", "instagram_feed", 1)]:
             self.t["canais"].append({"id": self._id(), "codigo": codigo, "tipo": tipo, "nome": codigo,
@@ -94,6 +97,15 @@ class MemoriaRepositorio(Repositorio):
     def marketplaces(self): return [dict(m) for m in self.t["marketplaces"]]
     def canais(self): return [dict(c) for c in self.t["canais"]]
     def categorias(self): return [dict(c) for c in self.t["categorias"]]
+
+    def configurar_rede(self, codigo, dominios_destino, id_afiliado):
+        if codigo != "awin":
+            raise ValueError("configurar_rede só vale para redes de afiliados (awin)")
+        alvo = self._um("marketplaces", codigo=codigo)
+        if alvo:
+            alvo["dominios_destino"] = list(dict.fromkeys(dominios_destino))[:20]
+            if id_afiliado:
+                alvo["id_afiliado"] = str(id_afiliado)
 
     def definir_modo(self, tabela, codigo, modo):
         alvo = self._um("marketplaces" if tabela == "marketplaces" else "canais", codigo=codigo)
@@ -188,7 +200,8 @@ class MemoriaRepositorio(Repositorio):
                           "demo": self._um("produtos", id=l["produto_id"])["demo"],
                           "marketplace": mkt["codigo"], "dominios": mkt["dominios_afiliado"],
                           "padrao": mkt.get("padrao_afiliado"), "dominios_destino": mkt.get("dominios_destino"),
-                          "parametros_afiliado": mkt.get("parametros_afiliado") or [], "id_afiliado": mkt.get("id_afiliado")})
+                          "parametros_afiliado": mkt.get("parametros_afiliado") or [], "id_afiliado": mkt.get("id_afiliado"),
+                          "atribuicao_no_caminho": bool(mkt.get("atribuicao_no_caminho"))})
         return saida[:limite]
 
     def registrar_validacao(self, link_id, resultado):
@@ -215,7 +228,8 @@ class MemoriaRepositorio(Repositorio):
         link = self._link_valido(pr["produto_id"])
         return {"id": pr["id"], "status": pr["status"], "titulo": prod["titulo"], "imagem_url": prod["imagem_url"],
                 "preco_promocional": pr["preco_promocional"], "preco_referencia": pr["preco_referencia"],
-                "desconto_pct": pr["desconto_pct"], "marketplace": mkt["codigo"], "marketplace_nome": mkt["nome"],
+                "desconto_pct": pr["desconto_pct"], "marketplace": mkt["codigo"],
+                "marketplace_nome": (prod.get("vendedor_nome") if mkt["codigo"] == "awin" else None) or mkt["nome"],
                 "link_id": link["id"] if link else None, "link_validado": bool(link), "demo": pr["demo"],
                 "origem": pr["origem"], "publicada_em": pr["publicada_em"], "produto_id": prod["id"],
                 "pontuacao": pr.get("pontuacao"), "classificacao": pr.get("classificacao"), "analise": pr.get("analise"),

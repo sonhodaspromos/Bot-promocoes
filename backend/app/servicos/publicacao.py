@@ -71,7 +71,7 @@ class ServicoPublicacao:
                 r = validar_link(p["url"], p["dominios"], self.http, demo=p["demo"], padrao=p.get("padrao"),
                                  verificar_http=bool(ajuste(cfg, "monitor.verificar_links")),
                                  dominios_destino=p.get("dominios_destino"), parametros_afiliado=p.get("parametros_afiliado"),
-                                 id_afiliado=p.get("id_afiliado"),
+                                 id_afiliado=p.get("id_afiliado"), atribuicao_no_caminho=bool(p.get("atribuicao_no_caminho")),
                                  exigir_atribuicao=bool(cfg.get("links.exigir_atribuicao")) and not p["demo"])
             except LinkTemporariamenteIndisponivel as e:
                 self.log.aviso("validacao", "Link não pôde ser verificado agora; tento na próxima rodada", erro=str(e))

@@ -56,6 +56,9 @@ class Repositorio(ABC):
     def categorias(self) -> list[dict]: ...
     @abstractmethod
     def definir_modo(self, tabela: str, codigo: str, modo: str) -> None: ...
+    def configurar_rede(self, codigo: str, dominios_destino: list[str], id_afiliado: str | None) -> None:
+        """Rede de afiliados (Awin): sites das lojas aprovadas e o seu ID de afiliado no marketplace da rede."""
+        raise NotImplementedError
 
     # ---- catálogo e promoções
     @abstractmethod
@@ -318,6 +321,14 @@ class SupabaseRepositorio(Repositorio):
     def categorias(self):
         return self._get("categorias", select="id,slug,nome,palavras_chave,ativa", order="ordem")
 
+    def configurar_rede(self, codigo, dominios_destino, id_afiliado):
+        if codigo != "awin":
+            raise ValueError("configurar_rede só vale para redes de afiliados (awin)")
+        corpo = {"dominios_destino": list(dict.fromkeys(dominios_destino))[:20]}
+        if id_afiliado:
+            corpo["id_afiliado"] = str(id_afiliado)
+        self._req("PATCH", "marketplaces", params={"codigo": f"eq.{codigo}"}, corpo=corpo, prefer="return=minimal")
+
     def definir_modo(self, tabela, codigo, modo):
         if tabela not in ("marketplaces", "canais"):
             raise ValueError(tabela)
@@ -411,7 +422,9 @@ class SupabaseRepositorio(Repositorio):
                 ativo="is.true", **filtro,
                 **{"produtos.promocoes.status": "in.(aprovada,publicada)"}, limit=str(limite))
         linhas = None
-        for colunas in ("codigo,dominios_afiliado,padrao_afiliado,dominios_destino,parametros_afiliado,id_afiliado",
+        for colunas in ("codigo,dominios_afiliado,padrao_afiliado,dominios_destino,parametros_afiliado,id_afiliado,"
+                        "atribuicao_no_caminho",                       # migration 030
+                        "codigo,dominios_afiliado,padrao_afiliado,dominios_destino,parametros_afiliado,id_afiliado",
                         "codigo,dominios_afiliado,padrao_afiliado",   # banco sem a migration 017
                         "codigo,dominios_afiliado"):                   # banco sem a migration 015
             try:
@@ -426,7 +439,8 @@ class SupabaseRepositorio(Repositorio):
                  "padrao": l["produtos"]["marketplaces"].get("padrao_afiliado"),
                  "dominios_destino": l["produtos"]["marketplaces"].get("dominios_destino"),
                  "parametros_afiliado": l["produtos"]["marketplaces"].get("parametros_afiliado") or [],
-                 "id_afiliado": l["produtos"]["marketplaces"].get("id_afiliado")} for l in linhas]
+                 "id_afiliado": l["produtos"]["marketplaces"].get("id_afiliado"),
+                 "atribuicao_no_caminho": bool(l["produtos"]["marketplaces"].get("atribuicao_no_caminho"))} for l in linhas]
 
     def registrar_validacao(self, link_id, resultado):
         corpo = {"validado": resultado.valido, "status_http": resultado.status_http,
@@ -525,6 +539,13 @@ class SupabaseRepositorio(Repositorio):
             dados["preco_no_pix"] = bool(extra and extra[0].get("preco_no_pix"))
         except ErroBanco:
             dados["preco_no_pix"] = False
+        if dados.get("marketplace") == "awin" and dados.get("produto_id"):
+            try:  # rede com várias lojas: na arte e no texto aparece a loja do produto (ex.: Renner), não "Awin"
+                prod = self._get("produtos", id=f"eq.{dados['produto_id']}", select="vendedor_nome")
+                if prod and prod[0].get("vendedor_nome"):
+                    dados["marketplace_nome"] = prod[0]["vendedor_nome"]
+            except ErroBanco:
+                pass
         return dados
 
     def registrar_publicacao(self, item, sucesso, id_mensagem, erro, extras=None):
