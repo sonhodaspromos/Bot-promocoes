@@ -199,7 +199,7 @@ class MemoriaRepositorio(Repositorio):
             saida.append({"link_id": l["id"], "url": l.get("url_curta") or l["url"], "produto_id": l["produto_id"],
                           "demo": self._um("produtos", id=l["produto_id"])["demo"],
                           "marketplace": mkt["codigo"], "dominios": mkt["dominios_afiliado"],
-                          "padrao": mkt.get("padrao_afiliado"), "dominios_destino": mkt.get("dominios_destino"),
+                          "padrao": mkt.get("padrao_afiliado"), "modo": mkt.get("modo"), "dominios_destino": mkt.get("dominios_destino"),
                           "parametros_afiliado": mkt.get("parametros_afiliado") or [], "id_afiliado": mkt.get("id_afiliado"),
                           "atribuicao_no_caminho": bool(mkt.get("atribuicao_no_caminho"))})
         return saida[:limite]

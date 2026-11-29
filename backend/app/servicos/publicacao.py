@@ -43,6 +43,14 @@ from ..inteligencia.experimentos import atribuir as atribuir_variante
 CANAIS_POR_OFERTA = ("telegram", "instagram_story")  # o feed recebe só a oferta imperdível do dia
 
 
+def cadastro_manual_da_dona(p: dict) -> bool:
+    """Loja sem API (Mercado Livre, Magalu): a dona cola o PRÓPRIO link de afiliado (ex.: meli.la) no painel. Esses
+    links não carregam um ID conferível no destino; a prova é o formato do link de afiliado da loja (`padrao`),
+    que continua obrigatório. Sem padrão cadastrado, nada muda: a atribuição segue exigida. A atribuição não
+    é marcada como verificada (continua honesto: só o formato foi conferido)."""
+    return p.get("modo") == "manual" and bool(p.get("padrao"))
+
+
 class ServicoPublicacao:
     def __init__(self, repo: Repositorio, canais: dict[str, CanalPublicacao], log: Log, *,
                  url_supabase: str, http: ClienteHTTP | None = None, relogio=agora_utc, fontes: dict | None = None):
@@ -72,7 +80,8 @@ class ServicoPublicacao:
                                  verificar_http=bool(ajuste(cfg, "monitor.verificar_links")),
                                  dominios_destino=p.get("dominios_destino"), parametros_afiliado=p.get("parametros_afiliado"),
                                  id_afiliado=p.get("id_afiliado"), atribuicao_no_caminho=bool(p.get("atribuicao_no_caminho")),
-                                 exigir_atribuicao=bool(cfg.get("links.exigir_atribuicao")) and not p["demo"])
+                                 exigir_atribuicao=bool(cfg.get("links.exigir_atribuicao")) and not p["demo"]
+                                 and not cadastro_manual_da_dona(p))
             except LinkTemporariamenteIndisponivel as e:
                 self.log.aviso("validacao", "Link não pôde ser verificado agora; tento na próxima rodada", erro=str(e))
                 continue
