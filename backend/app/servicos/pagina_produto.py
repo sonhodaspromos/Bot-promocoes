@@ -41,6 +41,9 @@ def numero_preco(v) -> float | None:
     return round(n, 2) if 0 < n < 10_000_000 else None
 
 
+MAX_RAZAO_ANTIGO = 10   # "preço de" mais de 10x o preço (desconto > 90%) é erro de leitura
+
+
 def _meta(html: str, nome: str) -> str | None:
     tag = re.search(rf"<meta[^>]+(?:property|name|itemprop)=[\"']{re.escape(nome)}[\"'][^>]*>", html, re.I)
     if not tag:
@@ -74,7 +77,7 @@ def _primeiro(v):
 
 
 def _por_extenso(t: str) -> float | None:
-    m = re.search(r"(\d[\d.]*)\s*reais(?:\s*com\s*(\d{1,2})\s*centavos?)?", t, re.I)
+    m = re.search(r"(\d[\d.]*)\s*reais(?:\s*(?:com|e|,)?\s*(\d{1,2})\s*centavos?)?", t, re.I)
     if not m:
         return None
     return numero_preco(f"{m.group(1).replace('.', '')}.{(m.group(2) or '0').zfill(2)}")
@@ -117,11 +120,10 @@ def extrair_produto(html: str, url_final: str = "") -> dict:
     riscado = re.search(r"aria-label=[\"'](?:Antes|Antes de|De)[:\s]+([^\"']+)[\"']", html, re.I)
     if riscado:
         antigo = _por_extenso(_html.unescape(riscado.group(1))) or numero_preco(riscado.group(1))
-    if not antigo:
-        m = re.search(r"\"original_price\"\s*:\s*\"?([\d.]+)\"?", html)
-        antigo = numero_preco(m.group(1)) if m else None
-    if antigo and preco and antigo <= preco:
-        antigo = None
+    # (o campo "original_price" do JSON da página foi removido: na rodada real veio em outra escala, ex.: 34999
+    #  para R$ 349,99, e virou "preço de" 100x maior)
+    if antigo and preco and (antigo <= preco or antigo > preco * MAX_RAZAO_ANTIGO):
+        antigo = None   # riscado menor que o preço, ou mais de 90% de desconto: leitura errada, não é "preço de"
 
     disponibilidade = str(oferta.get("availability") or "")
     disponivel = not re.search(r"OutOfStock|SoldOut|Discontinued", disponibilidade, re.I)
