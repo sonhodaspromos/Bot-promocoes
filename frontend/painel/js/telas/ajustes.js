@@ -11,6 +11,8 @@ const CREDENCIAIS = [
   ["telegram", "TOKEN", "Telegram · token do bot"], ["telegram", "CANAL", "Telegram · @canal"],
   ["instagram", "TOKEN", "Instagram · token"], ["instagram", "USER_ID", "Instagram · ID da conta"], ["imgbb", "KEY", "ImgBB · chave"],
   ["anthropic", "API_KEY", "IA (Claude) · chave da API"],
+  ["awin", "PUBLISHER_ID", "Awin · ID de afiliado (número)"], ["awin", "TOKEN", "Awin · token da API"],
+  ["awin_feed", "FEED_KEY", "Awin · chave do feed de produtos (opcional)"],
 ];
 
 export async function montar(el, ctx) {
