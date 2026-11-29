@@ -466,7 +466,7 @@ class MemoriaRepositorio(Repositorio):
             mkt = self._um("marketplaces", id=prod["marketplace_id"])
             link = next((l for l in self.t["links"] if l["produto_id"] == prod["id"] and l["ativo"]), None)
             saida.append({"promocao_id": pr["id"], "produto_id": prod["id"], "preco_promocional": pr["preco_promocional"],
-                          "id_externo": prod["id_externo"], "marketplace": mkt["codigo"],
+                          "id_externo": prod["id_externo"], "titulo": prod.get("titulo"), "marketplace": mkt["codigo"],
                           "dominios": mkt["dominios_afiliado"], "dominios_destino": mkt.get("dominios_destino") or [],
                           "verificado_em": prod.get("verificado_em"), "link_id": link["id"] if link else None,
                           "link_url": link["url"] if link else None})

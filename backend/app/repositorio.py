@@ -655,7 +655,7 @@ class SupabaseRepositorio(Repositorio):
     def publicadas_para_monitorar(self, dias, limite):
         linhas = self._get(
             "promocoes",
-            select="id,produto_id,preco_promocional,produtos!inner(id_externo,verificado_em,"
+            select="id,produto_id,preco_promocional,produtos!inner(id_externo,titulo,verificado_em,"
                    "marketplaces!inner(codigo,dominios_afiliado,dominios_destino))",
             status="eq.publicada", publicada_em=f"gte.{iso(agora() - timedelta(days=dias))}",
             order="produtos(verificado_em).asc.nullsfirst", limit=str(limite))
@@ -665,7 +665,8 @@ class SupabaseRepositorio(Repositorio):
                              validado="is.true", ativo="is.true", limit="1")
             resultado.append({
                 "promocao_id": l["id"], "produto_id": l["produto_id"], "preco_promocional": float(l["preco_promocional"]),
-                "id_externo": l["produtos"]["id_externo"], "marketplace": l["produtos"]["marketplaces"]["codigo"],
+                "id_externo": l["produtos"]["id_externo"], "titulo": l["produtos"].get("titulo"),
+                "marketplace": l["produtos"]["marketplaces"]["codigo"],
                 "dominios": l["produtos"]["marketplaces"]["dominios_afiliado"],
                 "dominios_destino": l["produtos"]["marketplaces"].get("dominios_destino") or [],
                 "verificado_em": l["produtos"].get("verificado_em"),
@@ -676,7 +677,7 @@ class SupabaseRepositorio(Repositorio):
     def aprovadas_para_conferir(self, limite):
         linhas = self._get(
             "promocoes",
-            select="id,produto_id,preco_promocional,produtos!inner(id_externo,verificado_em,"
+            select="id,produto_id,preco_promocional,produtos!inner(id_externo,titulo,verificado_em,"
                    "marketplaces!inner(codigo,dominios_afiliado,dominios_destino))",
             status="eq.aprovada", order="produtos(verificado_em).asc.nullsfirst", limit=str(limite))
         resultado = []
@@ -685,7 +686,8 @@ class SupabaseRepositorio(Repositorio):
                              ativo="is.true", order="validado.desc", limit="1")
             resultado.append({
                 "promocao_id": l["id"], "produto_id": l["produto_id"], "preco_promocional": float(l["preco_promocional"]),
-                "id_externo": l["produtos"]["id_externo"], "marketplace": l["produtos"]["marketplaces"]["codigo"],
+                "id_externo": l["produtos"]["id_externo"], "titulo": l["produtos"].get("titulo"),
+                "marketplace": l["produtos"]["marketplaces"]["codigo"],
                 "dominios": l["produtos"]["marketplaces"]["dominios_afiliado"],
                 "dominios_destino": l["produtos"]["marketplaces"].get("dominios_destino") or [],
                 "verificado_em": l["produtos"].get("verificado_em"),
