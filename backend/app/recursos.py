@@ -2,7 +2,7 @@
 
 * Cada módulo é ligado pela configuração `recursos.<nome>` no banco (painel → Ajustes). Padrão: DESLIGADO.
 * Botão de desligar de emergência por ambiente: RECURSOS_DESLIGADOS=vitrine,whatsapp (vale sobre o banco).
-* Integração externa (Amazon, AliExpress, WhatsApp) só funciona de verdade quando, ALÉM da flag, tem
+* Integração externa (Amazon, AliExpress, Awin, WhatsApp) só funciona de verdade quando, ALÉM da flag, tem
   credenciais e foi aprovada pelo `validar-integracoes` com as credenciais reais. Ligar a flag não aprova nada.
 """
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 
 RECURSOS = ("fonte_amazon", "fonte_aliexpress", "whatsapp", "vitrine", "alertas_preco",
-            "canais_por_categoria", "agendamento_inteligente", "workers", "ia")
+            "canais_por_categoria", "agendamento_inteligente", "workers", "ia", "fonte_awin")
 
 
 def desligados_por_ambiente(env=None) -> set[str]:

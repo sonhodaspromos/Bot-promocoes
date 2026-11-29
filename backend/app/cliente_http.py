@@ -13,6 +13,7 @@ Proteções (auditoria):
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -138,6 +139,8 @@ def chamada_de_leitura(metodo: str, url: str, kwargs: dict, permitir_envio_imgbb
         except ValueError:
             consulta = texto
         return not str(consulta).lstrip().lower().startswith("mutation")
+    if host == "api.awin.com":   # Offers API: POST que só consulta promoções/cupons (o Link Builder cria link: escrita)
+        return re.fullmatch(r"/publisher/\d+/promotions/?", caminho) is not None
     if host == "api-sg.aliexpress.com":   # gateway oficial: só os métodos de LEITURA do programa de afiliados
         corpo = kwargs.get("data") or {}
         return isinstance(corpo, dict) and corpo.get("method") in ALIEXPRESS_LEITURA

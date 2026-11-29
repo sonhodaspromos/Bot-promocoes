@@ -51,3 +51,6 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IMGBB_KEY: ${{ secrets.IMGBB_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AWIN_PUBLISHER_ID: ${{ secrets.AWIN_PUBLISHER_ID }}
+          AWIN_TOKEN: ${{ secrets.AWIN_TOKEN }}
+          AWIN_FEED_KEY: ${{ secrets.AWIN_FEED_KEY }}

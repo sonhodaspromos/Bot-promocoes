@@ -51,6 +51,8 @@ def montar(config: Config, ordenacao_shopee: int = 2, ambiente: Ambiente | None 
     else:
         integ.fontes["demo"] = DemoFonte()
     integ.fontes["mercado_livre"] = ManualFonte("mercado_livre")
+    if config.modo("awin") == REAL:
+        integ.fontes["awin"] = _fonte_awin(config, ClienteHTTP("awin", timeout=t))
 
     # ---- canais
     if config.modo("telegram") == REAL:
@@ -70,6 +72,12 @@ def montar(config: Config, ordenacao_shopee: int = 2, ambiente: Ambiente | None 
         integ.canais["instagram_feed"] = DemoCanal("instagram_feed")
     integ.ia = _provedor_ia(config)
     return integ
+
+
+def _fonte_awin(config: Config, http):
+    from .fontes.awin import AwinFonte
+    chave = config.credencial("awin_feed", "FEED_KEY") if config.modo("awin_feed") == REAL else None
+    return AwinFonte(config.credencial("awin", "PUBLISHER_ID"), config.credencial("awin", "TOKEN"), chave, http=http)
 
 
 def _provedor_ia(config: Config):
@@ -92,7 +100,8 @@ def _montar_por_ambiente(config: Config, ordenacao: int, amb: Ambiente) -> Integ
         raise ErroConfiguracao(f"Conflito: AMBIENTE={amb.nome} com MODO_DEMO ligado. Remova MODO_DEMO.")
 
     exigidas = {"shopee": ["shopee"], "telegram": ["telegram"], "instagram": ["instagram", "imgbb"],
-                "aliexpress": ["aliexpress"], "amazon": ["amazon"], "whatsapp": ["whatsapp"]}
+                "aliexpress": ["aliexpress"], "amazon": ["amazon"], "whatsapp": ["whatsapp"],
+                "awin": ["awin"]}
     faltando = [c for i in amb.ativas for c in exigidas[i] if config.modo(c) != REAL]
     if faltando:
         raise ErroConfiguracao(
@@ -116,6 +125,8 @@ def _montar_por_ambiente(config: Config, ordenacao: int, amb: Ambiente) -> Integ
             config.credencial("amazon", "CREDENTIAL_ID"), config.credencial("amazon", "CREDENTIAL_SECRET"),
             config.credencial("amazon", "PARTNER_TAG"), os.environ.get("AMAZON_TOKEN_URL") or None,
             os.environ.get("AMAZON_API_URL") or None, http=ClienteHTTP("amazon", timeout=t))
+    if "awin" in amb.ativas:
+        integ.fontes["awin"] = _fonte_awin(config, ClienteHTTP("awin", timeout=t))
 
     if amb.nome == "homologacao":  # nunca publica de verdade, nem com token configurado
         integ.canais = {c: DemoCanal(c) for c in ("telegram", "instagram_story", "instagram_feed")}
@@ -216,7 +227,7 @@ def montar_validacao(config: Config, amb: Ambiente, ordenacao: int = 2, *,
         if obrig and config.modo("imgbb") != REAL:
             alvos.append(sem_credencial("imgbb", True, ["IMGBB_KEY"]))
 
-    # AliExpress e Amazon (APIs oficiais de afiliados) e WhatsApp (Cloud API) — somente leitura
+    # AliExpress, Amazon e Awin (APIs oficiais de afiliados) e WhatsApp (Cloud API) — somente leitura
     from .fontes.aliexpress import AliExpressFonte
     from .fontes.amazon import AmazonFonte
     from ..servicos.whatsapp import ClienteWhatsApp
@@ -228,6 +239,7 @@ def montar_validacao(config: Config, amb: Ambiente, ordenacao: int = 2, *,
             config.credencial("amazon", "CREDENTIAL_ID"), config.credencial("amazon", "CREDENTIAL_SECRET"),
             config.credencial("amazon", "PARTNER_TAG"), os.environ.get("AMAZON_TOKEN_URL") or None,
             os.environ.get("AMAZON_API_URL") or None, http=ro("amazon"))),
+        "awin": (["AWIN_PUBLISHER_ID", "AWIN_TOKEN"], lambda: _fonte_awin(config, ro("awin"))),
         "whatsapp": (["WHATSAPP_TOKEN", "WHATSAPP_PHONE_ID", "WHATSAPP_TEMPLATE"], lambda: ClienteWhatsApp(
             config.credencial("whatsapp", "TOKEN"), config.credencial("whatsapp", "PHONE_ID"),
             config.credencial("whatsapp", "TEMPLATE"), ro("whatsapp"))),

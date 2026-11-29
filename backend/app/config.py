@@ -32,6 +32,9 @@ CREDENCIAIS = {
     "amazon": [("AMAZON_CREDENTIAL_ID", "CREDENTIAL_ID"), ("AMAZON_CREDENTIAL_SECRET", "CREDENTIAL_SECRET"),
                ("AMAZON_PARTNER_TAG", "PARTNER_TAG")],   # AMAZON_TOKEN_URL/AMAZON_API_URL: opcionais (ver fontes/amazon.py)
     "whatsapp": [("WHATSAPP_TOKEN", "TOKEN"), ("WHATSAPP_PHONE_ID", "PHONE_ID"), ("WHATSAPP_TEMPLATE", "TEMPLATE")],
+    # rede Awin (várias lojas): ID de afiliado + token da API; a chave do feed de produtos é separada e opcional
+    "awin": [("AWIN_PUBLISHER_ID", "PUBLISHER_ID"), ("AWIN_TOKEN", "TOKEN")],
+    "awin_feed": [("AWIN_FEED_KEY", "FEED_KEY")],
     # motor de IA (textos): só é usado com recursos.ia ligado
     "anthropic": [("ANTHROPIC_API_KEY", "API_KEY")],
 }

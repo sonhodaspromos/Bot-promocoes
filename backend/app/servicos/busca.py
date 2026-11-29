@@ -43,10 +43,12 @@ class ServicoBusca:
 
         from ..recursos import ligado
         for fonte in self.fontes.values():
-            if fonte.codigo in ("amazon", "aliexpress") and not ligado(cfg, f"fonte_{fonte.codigo}"):
+            if fonte.codigo in ("amazon", "aliexpress", "awin") and not ligado(cfg, f"fonte_{fonte.codigo}"):
                 continue   # módulo novo: só busca com a flag ligada (além das credenciais)
             if not fonte.suporta_busca:
                 continue
+            if fonte.codigo == "awin":
+                self.sincronizar_rede(fonte)
             mkt = marketplaces.get(fonte.codigo)
             if not mkt or not mkt.get("ativo") or mkt.get("modo") == "desativado":
                 self.log.aviso("busca", f"Marketplace {fonte.codigo} ausente ou desativado no banco; busca pulada.")
@@ -68,6 +70,21 @@ class ServicoBusca:
                 self.log.info("busca", f"{fonte.codigo}: '{palavra}' ({categoria['nome']})",
                               encontradas=len(ofertas), aprovadas_no_filtro=len(boas), modo=fonte.modo)
         return encontradas, novas
+
+    def sincronizar_rede(self, fonte) -> None:
+        """Rede de afiliados (Awin): os sites das lojas aprovadas viram os destinos permitidos do link
+        e o seu ID de afiliado vira o identificador que o link precisa carregar."""
+        try:
+            dominios = fonte.dominios_lojas()
+        except ErroIntegracao as e:
+            self.log.aviso("busca", f"{fonte.codigo}: não consegui ler as lojas aprovadas", erro=str(e))
+            return
+        try:
+            self.repo.configurar_rede(fonte.codigo, dominios, getattr(fonte, "publisher_id", None))
+        except ErroBanco as e:
+            self.log.aviso("busca", f"{fonte.codigo}: não consegui salvar as lojas aprovadas", erro=str(e))
+            return
+        self.log.info("busca", f"{fonte.codigo}: {len(dominios)} loja(s) aprovada(s)", lojas=dominios)
 
     def _registrar(self, oferta, fonte, mkt, categoria, aprovar_direto, cfg) -> bool:
         oferta.demo = oferta.demo or fonte.modo == DEMO

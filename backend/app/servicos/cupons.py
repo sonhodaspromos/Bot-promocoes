@@ -40,6 +40,10 @@ class ServicoCupons:
         for codigo, fonte in self.fontes.items():
             if not getattr(fonte, "suporta_campanhas", False):
                 continue
+            if codigo == "awin":
+                from ..recursos import ligado
+                if not ligado(cfg, "fonte_awin"):
+                    continue   # módulo novo: só com a flag ligada (além das credenciais)
             try:
                 campanhas = fonte.campanhas(20)
             except (ErroIntegracao, ValueError) as e:
@@ -65,6 +69,8 @@ class ServicoCupons:
             palavras = [normalizar_titulo(p) for p in c.palavras_chave if normalizar_titulo(p)]
             if maximo <= 0 or (not palavras and not c.categoria_id):
                 continue  # sem palavra-chave nem categoria: o bot não adivinha onde o cupom vale
+            if c.marketplace == "awin":
+                continue  # a Awin reúne várias lojas: um cupom da Renner não pode ser sugerido num produto de outra loja
             n = 0
             for o in self.repo.candidatos_para_cupom(c, maximo):
                 if n >= maximo:

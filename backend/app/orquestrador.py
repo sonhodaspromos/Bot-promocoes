@@ -60,7 +60,7 @@ class Orquestrador:
         shopee_real = "shopee" in self.integ.fontes and self.integ.fontes["shopee"].modo == "real"
         producao = bool(self.ambiente and self.ambiente.producao)
         self.repo.definir_modo("marketplaces", "shopee", "real" if shopee_real else ("desativado" if producao else "demo"))
-        for codigo in ("aliexpress", "amazon"):   # APIs novas: só "real" com credenciais e INTEGRACOES_ATIVAS
+        for codigo in ("aliexpress", "amazon", "awin"):   # APIs novas: só "real" com credenciais e INTEGRACOES_ATIVAS
             fonte = self.integ.fontes.get(codigo)
             try:
                 self.repo.definir_modo("marketplaces", codigo, "real" if fonte is not None and fonte.modo == "real" else "desativado")

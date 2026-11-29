@@ -51,7 +51,8 @@ def segue_padrao(url: str, padrao: str | None) -> bool:
 def validar_link(url: str, dominios: list[str], http: ClienteHTTP | None, *, demo: bool = False,
                  verificar_http: bool = True, padrao: str | None = None, dominios_destino: list[str] | None = None,
                  parametros_afiliado: list[str] | None = None, id_afiliado: str | None = None,
-                 exigir_atribuicao: bool = False, resolver=None) -> ResultadoValidacao:
+                 exigir_atribuicao: bool = False, resolver=None,
+                 atribuicao_no_caminho: bool = False) -> ResultadoValidacao:
     if not url or not url.lower().startswith("https://") or any(c.isspace() for c in url):
         return ResultadoValidacao(False, "o link precisa começar com https:// e não ter espaços")
     if not dominio_permitido(url, dominios):
@@ -99,7 +100,17 @@ def validar_link(url: str, dominios: list[str], http: ClienteHTTP | None, *, dem
         return ResultadoValidacao(False, "o link leva para a página inicial da loja (afiliação expirada ou inválida)", status)
     atribuicao = False
     if params:
-        valores = {k.lower(): v for k, v in parse_qsl(urlparse(final).query, keep_blank_values=True)}
+        if atribuicao_no_caminho:
+            # rede de afiliados (Awin): o seu ID vai no link da REDE (awin1.com/cread.php?awinaffid=…), que registra
+            # o clique e redireciona para a loja. Procura o parâmetro só nos endereços da própria rede (domínios
+            # de afiliado), nunca em sites de terceiros; o final ainda precisa ser um site de destino da loja.
+            valores = {}
+            for u in cadeia:
+                if dominio_permitido(u, dominios):
+                    for k, v in parse_qsl(urlparse(u).query, keep_blank_values=True):
+                        valores.setdefault(k.lower(), v)
+        else:
+            valores = {k.lower(): v for k, v in parse_qsl(urlparse(final).query, keep_blank_values=True)}
         achados = {p: valores[p] for p in params if p in valores}
         if not achados:
             return ResultadoValidacao(False, "o link perdeu o identificador de afiliado no caminho "
