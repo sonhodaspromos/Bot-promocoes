@@ -1,0 +1,47 @@
+name: Validar integrações
+
+# Só roda quando você clica em "Run workflow". SOMENTE LEITURA: nada é publicado; o cliente HTTP barra
+# qualquer escrita. As credenciais vêm dos segredos do GitHub ou do cofre do painel (Ajustes → Credenciais).
+on:
+  workflow_dispatch:
+    inputs:
+      integracoes:
+        description: "Integrações a validar (separadas por vírgula)"
+        default: awin
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Validar (somente leitura)
+        run: python -m app.main validar-integracoes
+        env:
+          AMBIENTE: producao
+          INTEGRACOES_ATIVAS: ${{ inputs.integracoes }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          AWIN_PUBLISHER_ID: ${{ secrets.AWIN_PUBLISHER_ID }}
+          AWIN_TOKEN: ${{ secrets.AWIN_TOKEN }}
+          AWIN_FEED_KEY: ${{ secrets.AWIN_FEED_KEY }}
+      - name: Guardar evidência (sem segredos)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validacao-integracoes
+          path: backend/saida/validacao_integracoes.json
+          if-no-files-found: ignore

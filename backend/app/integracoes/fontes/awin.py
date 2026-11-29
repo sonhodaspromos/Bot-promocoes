@@ -282,8 +282,13 @@ class AwinFonte(FonteOfertas):
         ids = {str(a.get("accountId")) for a in lista or [] if isinstance(a, dict)}
         if self.publisher_id not in ids:
             raise ErroIntegracao("o token respondeu, mas não dá acesso a este AWIN_PUBLISHER_ID", servico="awin")
-        feed = "com feed de produtos" if self.chave_feed else "SEM chave de feed (só cupons e comissões)"
-        return f"awin: REAL ✔ conta {self.publisher_id} acessível; {feed}"
+        lojas = self.lojas()
+        nomes = ", ".join(l["nome"] for l in lojas[:8]) or "nenhuma ainda"
+        if self.chave_feed:
+            feed = f"chave do feed OK ({len(self.feeds())} feed(s) de lojas aprovadas no Brasil)"
+        else:
+            feed = "SEM chave de feed (só cupons e comissões)"
+        return f"awin: REAL ✔ conta {self.publisher_id} acessível; {len(lojas)} loja(s) aprovada(s): {nomes}; {feed}"
 
 
 def campanha_awin(p: dict, agora: datetime) -> CampanhaEncontrada | None:

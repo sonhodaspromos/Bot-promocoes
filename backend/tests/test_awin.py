@@ -167,8 +167,10 @@ def test_comissoes_em_blocos_de_31_dias_e_status():
 
 # ---------------------------------------------------------------- teste da credencial e modo somente leitura
 def test_testar_confere_que_o_token_acessa_o_publisher():
-    ok = SessaoFalsa().quando("GET", "api.awin.com/accounts", RespostaFalsa(200, json={"accounts": [{"accountId": 123456}]}))
-    assert "REAL" in fonte(ok).testar()
+    ok = sessao_awin().quando("GET", "api.awin.com/accounts", RespostaFalsa(200, json={"accounts": [{"accountId": 123456}]}))
+    texto = fonte(ok).testar()
+    assert "REAL" in texto and "2 loja(s) aprovada(s): Renner, Casas Bahia" in texto and "1 feed(s)" in texto
+    assert all(c["metodo"] == "GET" for c in ok.chamadas)
     outro = SessaoFalsa().quando("GET", "api.awin.com/accounts", RespostaFalsa(200, json={"accounts": [{"accountId": 1}]}))
     with pytest.raises(ErroIntegracao):
         fonte(outro).testar()
