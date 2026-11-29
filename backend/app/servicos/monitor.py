@@ -16,6 +16,24 @@ from datetime import datetime, timedelta, timezone
 
 from .comum import ajuste, num
 from .pagina_produto import ler_pagina
+from .inteligencia import normalizar_titulo
+
+VARIACAO_MAXIMA = (0.4, 1.8)   # preço lido abaixo de 40% ou acima de 180% do atual: não aplica sozinho
+
+
+def leitura_suspeita(it: dict, d: dict) -> str | None:
+    """A página lida é mesmo a do produto, e o preço é plausível? Na 1ª rodada real, páginas diferentes do Mercado
+    Livre voltaram todas com R$ 3.739 (outro produto). Sem confirmar o produto, o preço NÃO é aplicado."""
+    salvo = [t for t in normalizar_titulo(it.get("titulo") or "").split() if len(t) >= 3]
+    lido = set(normalizar_titulo(d.get("titulo") or "").split())
+    if not d.get("titulo"):
+        return "a página não mostrou o nome do produto"
+    if salvo and sum(t in lido for t in salvo) / len(salvo) < 0.5:
+        return f"a página parece ser de outro produto ({str(d['titulo'])[:60]})"
+    atual = float(it.get("preco_promocional") or 0)
+    if atual > 0 and not (VARIACAO_MAXIMA[0] <= d["preco"] / atual <= VARIACAO_MAXIMA[1]):
+        return f"variação grande demais (R$ {atual:.2f} → R$ {d['preco']:.2f}); confira à mão e use 🔁 Republicar"
+    return None
 from .validacao import LinkTemporariamenteIndisponivel, validar_link
 
 LER_PAGINA = {"mercado_livre"}  # lojas sem API cuja página pública traz o preço
@@ -110,6 +128,9 @@ class ServicoMonitor:
                     self.log.aviso("monitor", f"Fila: não deu para ler o preço da página ({d.get('erro')})",
                                    promocao_id=it["promocao_id"])
                     continue
+                elif suspeita := leitura_suspeita(it, d):
+                    self.log.aviso("monitor", f"Fila: preço NÃO atualizado: {suspeita}", promocao_id=it["promocao_id"])
+                    continue
                 else:
                     self.repo.atualizar_produto(it["produto_id"], d["preco"], d["disponivel"], d.get("preco_antigo"))
                     self.repo.sincronizar_oferta_na_fila(it["promocao_id"], d["preco"], d.get("preco_antigo"),
@@ -140,6 +161,9 @@ class ServicoMonitor:
             return True
         if not d.get("preco"):
             self.log.aviso("monitor", f"Não deu para ler o preço da página: {d.get('erro')}", promocao_id=it["promocao_id"])
+            return False
+        if suspeita := leitura_suspeita(it, d):
+            self.log.aviso("monitor", f"Preço NÃO atualizado: {suspeita}", promocao_id=it["promocao_id"])
             return False
         self.repo.atualizar_produto(it["produto_id"], d["preco"], d["disponivel"], d.get("preco_antigo"))
         self.log.info("monitor", f"Preço conferido na página: R$ {d['preco']:.2f}", promocao_id=it["promocao_id"])
