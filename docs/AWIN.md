@@ -43,7 +43,7 @@ Detalhes do comportamento:
 
 1. Conta de afiliada aprovada na Awin, e aprovação no programa de cada loja (leia as regras de cada uma: algumas proíbem perfis de ofertas e cupons).
 2. No painel da Awin, copiar o **ID de afiliado** (Publisher ID) e criar o **token da API**.
-3. Em Toolbox → Create-a-Feed, copiar a **chave do feed** (é diferente do token).
+3. Em Ferramentas → Crie um Feed, copiar o link de **"Download da Lista de Feed"** (`ui.awin.com/productdata-darwin-download/publisher/{id}/{chave}/1/feedList`). Pode cadastrar o link inteiro ou só a chave, que é a parte entre o ID e `/1/feedList`. Ela é diferente do token. O bot aceita o formato clássico de feed (aw_*) e o novo, baseado no Google; quando o feed não traz o link da Awin, o bot monta o link padrão (`cread.php`) com o seu ID.
 4. No painel do bot, em Ajustes → Credenciais, cadastrar:
    - `Awin · ID de afiliado`;
    - `Awin · token da API`;

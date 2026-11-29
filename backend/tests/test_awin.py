@@ -42,7 +42,7 @@ PROGRAMAS = [{"id": 17713, "name": "Renner", "displayUrl": "https://www.lojasren
 
 def sessao_awin(extra=None):
     s = (SessaoFalsa()
-         .quando("GET", "/datafeed/list/apikey/", RespostaFalsa(200, conteudo=LISTA.encode()))
+         .quando("GET", "/1/feedList", RespostaFalsa(200, conteudo=LISTA.encode()))
          .quando("GET", "/datafeed/download/x/fid/1/", RespostaFalsa(200, conteudo=gzip.compress(FEED.encode())))
          .quando("GET", f"/publishers/{PUB}/programmes", RespostaFalsa(200, json=PROGRAMAS)))
     for (metodo, trecho), resp in (extra or {}).items():
@@ -50,7 +50,10 @@ def sessao_awin(extra=None):
     return s
 
 
-def fonte(sessao, chave="feedkey"):
+CHAVE = "178476f0c42e6831aaaa718d33458100"
+
+
+def fonte(sessao, chave=CHAVE):
     return AwinFonte(PUB, "tok", chave, http=cliente(sessao, "awin", tentativas=1), relogio=lambda: AGORA.timestamp())
 
 
@@ -170,6 +173,7 @@ def test_testar_confere_que_o_token_acessa_o_publisher():
     ok = sessao_awin().quando("GET", "api.awin.com/accounts", RespostaFalsa(200, json={"accounts": [{"accountId": 123456}]}))
     texto = fonte(ok).testar()
     assert "REAL" in texto and "2 loja(s) aprovada(s): Renner, Casas Bahia" in texto and "1 feed(s)" in texto
+    assert "amostra Renner: 2 de 3 produto(s) lidos" in texto
     assert all(c["metodo"] == "GET" for c in ok.chamadas)
     outro = SessaoFalsa().quando("GET", "api.awin.com/accounts", RespostaFalsa(200, json={"accounts": [{"accountId": 1}]}))
     with pytest.raises(ErroIntegracao):
@@ -238,7 +242,7 @@ def _config(**cred):
 def test_registro_monta_awin_com_credenciais_e_feed_opcional():
     integ = registro.montar(_config(awin={"PUBLISHER_ID": PUB, "TOKEN": "tok"}))
     assert isinstance(integ.fontes["awin"], AwinFonte) and integ.fontes["awin"].suporta_busca is False
-    integ = registro.montar(_config(awin={"PUBLISHER_ID": PUB, "TOKEN": "tok"}, awin_feed={"FEED_KEY": "fk"}))
+    integ = registro.montar(_config(awin={"PUBLISHER_ID": PUB, "TOKEN": "tok"}, awin_feed={"FEED_KEY": CHAVE}))
     assert integ.fontes["awin"].suporta_busca is True
     assert "awin" not in registro.montar(_config()).fontes
 
@@ -306,3 +310,40 @@ def test_campanhas_da_awin_so_com_flag():
     cfg["recursos.fonte_awin"] = True
     ServicoCupons(repo, {"awin": F()}, None, novo_log(), relogio=lambda: AGORA).sincronizar_campanhas(cfg)
     assert F.chamadas == 1
+
+
+# ---------------------------------------------------------------- formato atual da tela da Awin
+def test_lista_de_feeds_no_formato_atual_com_chave_ou_link_inteiro():
+    f = fonte(SessaoFalsa())
+    assert f.url_lista_feeds() == f"https://ui.awin.com/productdata-darwin-download/publisher/{PUB}/{CHAVE}/1/feedList"
+    link = f"https://ui.awin.com/productdata-darwin-download/publisher/{PUB}/{CHAVE}/1/feedList"
+    assert fonte(SessaoFalsa(), chave=link).url_lista_feeds() == link
+    antigo = f"https://productdata.awin.com/datafeed/list/apikey/{CHAVE}"
+    assert fonte(SessaoFalsa(), chave=antigo).url_lista_feeds() == antigo
+
+
+@pytest.mark.parametrize("ruim", [
+    f"https://ui.awin.com/productdata-darwin-download/publisher/999/{CHAVE}/1/feedList",   # outra conta
+    "https://golpe.example/feedList", "curta", "chave com espaço e ponto.123456789"])
+def test_chave_ou_link_de_feed_invalido_e_recusado(ruim):
+    with pytest.raises(ErroIntegracao):
+        fonte(SessaoFalsa(), chave=ruim).url_lista_feeds()
+
+
+def test_feed_no_formato_google_monta_o_link_com_o_seu_id():
+    lista = LISTA.replace("https://productdata.awin.com/datafeed/download/x/fid/1/",
+                          "https://ui.awin.com/productdata-darwin-download/x/fid/1/")
+    feed = ("id,title,link,image_link,price,sale_price,availability,brand,gtin\n"
+            "G1,Tênis Nike Revolution,https://www.nike.com.br/p/g1,https://img.nike/g1.jpg,399.99 BRL,279.99 BRL,in stock,Nike,123\n"
+            "G2,Tênis Nike Esgotado,https://www.nike.com.br/p/g2,https://img.nike/g2.jpg,199.99 BRL,,out of stock,Nike,\n"
+            "G3,Tênis Nike Dólar,https://www.nike.com.br/p/g3,https://img/g3.jpg,50.00 USD,,in stock,Nike,\n")
+    s = (SessaoFalsa().quando("GET", "/1/feedList", RespostaFalsa(200, conteudo=lista.encode()))
+         .quando("GET", "/productdata-darwin-download/x/fid/1/", RespostaFalsa(200, conteudo=feed.encode())))
+    ofertas = {o.id_externo: o for o in fonte(s).buscar("tenis nike", 10)}
+    assert set(ofertas) == {"G1", "G2"}
+    o = ofertas["G1"]
+    assert o.preco == 279.99 and o.preco_original == 399.99 and o.referencia_derivada
+    assert o.link_afiliado == ("https://www.awin1.com/cread.php?awinmid=17713&awinaffid=123456"
+                               "&ued=https%3A%2F%2Fwww.nike.com.br%2Fp%2Fg1")
+    assert o.vendedor_nome == "Renner" and o.url_produto == "https://www.nike.com.br/p/g1"
+    assert ofertas["G2"].disponivel is False and ofertas["G2"].preco_original is None

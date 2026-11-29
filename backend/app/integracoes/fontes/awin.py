@@ -6,7 +6,10 @@ O que é usado (tudo oficial, documentado em help.awin.com/apidocs):
   * POST api.awin.com/publisher/{id}/promotions                   Offers API: promoções e cupons (só leitura)
   * POST api.awin.com/publishers/{id}/linkbuilder/generate        Link Builder: link de afiliado de uma página
   * GET  api.awin.com/publishers/{id}/transactions/               comissões (no máximo 31 dias por chamada)
-  * productdata.awin.com/datafeed/list/apikey/{chave}             Create-a-Feed: lista dos feeds de produtos
+  * Create-a-Feed: lista dos feeds de produtos. Formato atual da tela da Awin:
+      ui.awin.com/productdata-darwin-download/publisher/{id}/{chave}/1/feedList
+    (o formato antigo productdata.awin.com/datafeed/list/apikey/{chave} também é aceito). Na credencial
+    pode ir só a chave ou o link inteiro mostrado em "Download da Lista de Feed".
     (a chave do feed é OUTRA, diferente do token da API; sem ela a fonte não busca produtos, só cupons e comissões)
 
 Autenticação da API: cabeçalho `Authorization: Bearer <token>` (token criado no painel da Awin).
@@ -23,9 +26,10 @@ from __future__ import annotations
 import csv
 import gzip
 import io
+import re
 import time
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from ...cliente_http import ClienteHTTP
 from ...erros import ErroIntegracao
@@ -34,6 +38,8 @@ from ..base import REAL, FonteOfertas
 
 API = "https://api.awin.com"
 FEEDS = "https://productdata.awin.com"
+FEEDS_NOVO = "https://ui.awin.com/productdata-darwin-download/publisher"
+ORIGENS_FEED = ("https://productdata.awin.com/", "https://ui.awin.com/productdata-darwin-download/")
 MAX_FEED_BYTES = 40 * 1024 * 1024        # feed maior que isso é ignorado (não baixa catálogos gigantes)
 MAX_PRODUTOS_FEED = 300_000
 MAX_LOJAS = 20                           # marketplaces.dominios_destino aceita até 20 domínios
@@ -42,7 +48,7 @@ DIAS_POR_CHAMADA = 31                    # limite da API de transações
 
 def _num(v):
     try:
-        texto = str(v).strip().replace("R$", "").replace(" ", "")
+        texto = re.sub(r"(?i)\b(BRL|R\$)\b", "", str(v)).replace("R$", "").strip().replace(" ", "")
         if "," in texto and "." in texto:
             texto = texto.replace(".", "").replace(",", ".")
         elif "," in texto:
@@ -156,11 +162,26 @@ class AwinFonte(FonteOfertas):
         resp.close()
         return b"".join(partes)
 
+    def url_lista_feeds(self) -> str:
+        """Endereço da lista de feeds: a chave sozinha (formato atual) ou o link inteiro copiado da Awin."""
+        c = self.chave_feed.strip()
+        if c.startswith("https://"):
+            novo = re.fullmatch(r"https://ui\.awin\.com/productdata-darwin-download/publisher/(\d+)/([A-Za-z0-9]+)/1/feedList/?", c)
+            antigo = re.fullmatch(r"https://productdata\.awin\.com/datafeed/list/apikey/([A-Za-z0-9]+)/?", c)
+            if novo and novo.group(1) != self.publisher_id:
+                raise ErroIntegracao("Awin: o link do feed é de outra conta (ID de afiliado diferente)", servico="awin")
+            if not (novo or antigo):
+                raise ErroIntegracao("Awin: link do feed não reconhecido; cole o de \"Download da Lista de Feed\"", servico="awin")
+            return c
+        if not re.fullmatch(r"[A-Za-z0-9]{16,64}", c):
+            raise ErroIntegracao("Awin: chave do feed inválida", servico="awin")
+        return f"{FEEDS_NOVO}/{self.publisher_id}/{c}/1/feedList"
+
     def feeds(self) -> list[dict]:
         """Feeds das lojas aprovadas, em português/Brasil, com o endereço de download."""
         if not self.chave_feed:
             return []
-        dados = self._baixar(f"{FEEDS}/datafeed/list/apikey/{self.chave_feed}")
+        dados = self._baixar(self.url_lista_feeds())
         if dados is None:
             raise ErroIntegracao("Awin: lista de feeds grande demais", servico="awin")
         saida = []
@@ -170,12 +191,13 @@ class AwinFonte(FonteOfertas):
             url = f.get("url", "")
             if membro not in ("active", "joined") or (regiao and regiao != "BR"):
                 continue
-            if not url.startswith("https://productdata.awin.com/"):
+            if not url.startswith(ORIGENS_FEED):
                 continue   # só baixa do servidor oficial de feeds
             qtd = _num(f.get("no of products"))
             if qtd is not None and qtd > MAX_PRODUTOS_FEED:
                 continue
-            saida.append({"loja_id": f.get("advertiser id", ""), "loja": f.get("advertiser name", ""), "url": url})
+            saida.append({"loja_id": f.get("advertiser id", ""), "loja": f.get("advertiser name", ""), "url": url,
+                          "produtos": qtd})
         return saida
 
     def catalogo(self) -> list[dict]:
@@ -189,36 +211,56 @@ class AwinFonte(FonteOfertas):
                 for l in ler_csv(dados):
                     l.setdefault("merchant_name", f["loja"])
                     l.setdefault("merchant_id", f["loja_id"])
-                    l["_busca"] = _normalizar(l.get("product_name", ""))
+                    l["_busca"] = _normalizar(l.get("product_name") or l.get("title") or "")
                     linhas.append(l)
             self._catalogo = linhas
         return self._catalogo
 
-    @staticmethod
-    def _oferta(l: dict) -> OfertaEncontrada | None:
-        preco = _num(l.get("search_price")) or _num(l.get("store_price"))
+    def _oferta(self, l: dict) -> OfertaEncontrada | None:
+        """Linha do feed → oferta. Aceita o formato clássico da Awin (aw_*) e o novo, baseado no Google
+        (id, title, link, price "59.90 BRL", sale_price, availability)."""
+        google = "aw_product_id" not in l and ("title" in l or "price" in l)
+        if google:
+            cheio, promo = _num(l.get("price")), _num(l.get("sale_price"))
+            preco = promo if promo and (not cheio or promo < cheio) else cheio
+            referencia = cheio if promo and cheio and cheio > promo else None
+            texto_preco = f"{l.get('sale_price') or ''} {l.get('price') or ''}".upper()
+            moeda = "BRL" if "BRL" in texto_preco or not re.search(r"[A-Z]{3}", texto_preco) else "outra"
+            pid = l.get("aw_product_id") or l.get("id") or ""
+            titulo = l.get("title") or ""
+            pagina = l.get("link") or ""
+            disponivel = (l.get("availability") or "in stock").strip().lower() not in ("out of stock", "out_of_stock", "0")
+            imagem = l.get("image_link") or ""
+            gtin, marca = l.get("gtin") or None, l.get("brand") or None
+        else:
+            preco = _num(l.get("search_price")) or _num(l.get("store_price"))
+            referencia = _num(l.get("rrp_price"))
+            moeda = (l.get("currency") or "BRL").upper()
+            pid = l.get("aw_product_id") or ""
+            titulo = l.get("product_name") or ""
+            pagina = l.get("merchant_deep_link") or ""
+            disponivel = (l.get("in_stock") or "").strip().lower() not in ("0", "no", "false", "n")
+            imagem = l.get("merchant_image_url") or l.get("aw_image_url") or ""
+            gtin, marca = l.get("ean") or None, l.get("brand_name") or None
         link = l.get("aw_deep_link") or ""
-        pid = l.get("aw_product_id") or ""
-        if not preco or preco <= 0 or not link.startswith("https://") or not pid:
+        if not link.startswith(("https://www.awin1.com/", "https://awin1.com/")):
+            # sem link da rede no feed: monta o link de afiliado padrão da Awin com o SEU ID para a página da loja
+            mid = str(l.get("merchant_id") or "")
+            link = (f"https://www.awin1.com/cread.php?awinmid={mid}&awinaffid={self.publisher_id}&ued={quote(pagina, safe='')}"
+                    if mid.isdigit() and pagina.startswith("https://") else "")
+        if not preco or preco <= 0 or not link or not pid or moeda != "BRL":
             return None
-        moeda = (l.get("currency") or "BRL").upper()
-        if moeda != "BRL":
-            return None
-        estoque = (l.get("in_stock") or "").strip().lower()
-        disponivel = estoque not in ("0", "no", "false", "n")
-        sugerido = _num(l.get("rrp_price"))
-        original = sugerido if sugerido and sugerido > preco else None
-        imagem = l.get("merchant_image_url") or l.get("aw_image_url") or ""
+        original = referencia if referencia and referencia > preco else None
         return OfertaEncontrada(
-            marketplace="awin", id_externo=str(pid)[:100], titulo=str(l.get("product_name") or "")[:300],
+            marketplace="awin", id_externo=str(pid)[:100], titulo=str(titulo)[:300],
             preco=round(preco, 2), preco_original=original, link_afiliado=link,
-            referencia_derivada=original is not None,   # preço sugerido, não visto na loja
+            referencia_derivada=original is not None,   # preço do feed: não é preço visto pelo bot na loja
             imagem_url=imagem if imagem.startswith("https://") else None,
-            url_produto=l.get("merchant_deep_link") or None, disponivel=disponivel,
+            url_produto=pagina or None, disponivel=disponivel,
             vendedor_id=str(l.get("merchant_id") or "") or None,
             vendedor_nome=str(l.get("merchant_name") or "")[:120] or None,
             loja_oficial=None,   # a Awin não informa: nunca presumido
-            gtin=(l.get("ean") or None), marca=(l.get("brand_name") or None))
+            gtin=gtin, marca=marca)
 
     def buscar(self, palavra, limite=30):
         if not self.chave_feed:
@@ -285,7 +327,22 @@ class AwinFonte(FonteOfertas):
         lojas = self.lojas()
         nomes = ", ".join(l["nome"] for l in lojas[:8]) or "nenhuma ainda"
         if self.chave_feed:
-            feed = f"chave do feed OK ({len(self.feeds())} feed(s) de lojas aprovadas no Brasil)"
+            feeds = self.feeds()
+            feed = f"chave do feed OK ({len(feeds)} feed(s) de lojas aprovadas no Brasil)"
+            if feeds:   # amostra: baixa o menor feed e confere quantas linhas viram oferta válida (só leitura)
+                menor = min(feeds, key=lambda x: x["produtos"] if x["produtos"] is not None else float("inf"))
+                dados = self._baixar(menor["url"])
+                if dados is None:
+                    feed += f"; amostra {menor['loja']}: feed grande demais"
+                else:
+                    linhas = ler_csv(dados)
+                    for l in linhas:
+                        l.setdefault("merchant_name", menor["loja"])
+                        l.setdefault("merchant_id", menor["loja_id"])
+                    validas = [o for o in (self._oferta(l) for l in linhas) if o]
+                    colunas = ",".join(sorted(linhas[0])[:12]) if linhas else "-"
+                    feed += (f"; amostra {menor['loja']}: {len(validas)} de {len(linhas)} produto(s) lidos com preço "
+                             f"e link (colunas: {colunas})")
         else:
             feed = "SEM chave de feed (só cupons e comissões)"
         return f"awin: REAL ✔ conta {self.publisher_id} acessível; {len(lojas)} loja(s) aprovada(s): {nomes}; {feed}"
