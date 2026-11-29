@@ -24,6 +24,9 @@ from .erros import ErroIntegracao, EscritaBloqueada
 
 TEMPORARIOS = {408, 425, 429, 500, 502, 503, 504, 529}  # 529 = provedor sobrecarregado (API do Claude)
 NAVEGADOR = "Mozilla/5.0 (compatible; BotDeOfertas/2.0; +https://github.com)"
+# As chaves secretas novas do Supabase (sb_secret_…) são RECUSADAS quando o pedido parece vir de um navegador
+# ("Forbidden use of secret API key in browser"): o banco recebe um User-Agent de servidor, sem "Mozilla".
+SERVIDOR = "BotDeOfertas/2.0 (servidor; +https://github.com)"
 
 
 class ClienteHTTP:
@@ -50,7 +53,7 @@ class ClienteHTTP:
             raise ErroIntegracao(f"{self.servico}: {servidor} fora do ar nesta rodada (disjuntor aberto)",
                                  servico=self.servico, temporario=True)
         kwargs.setdefault("timeout", self.timeout)
-        kwargs.setdefault("headers", {}).setdefault("User-Agent", NAVEGADOR)
+        kwargs.setdefault("headers", {}).setdefault("User-Agent", SERVIDOR if self.servico == "supabase" else NAVEGADOR)
         ultimo: ErroIntegracao | None = None
         for tentativa in range(1, self.tentativas + 1):
             resp = None
