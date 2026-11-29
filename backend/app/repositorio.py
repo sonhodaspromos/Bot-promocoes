@@ -422,7 +422,7 @@ class SupabaseRepositorio(Repositorio):
                 ativo="is.true", **filtro,
                 **{"produtos.promocoes.status": "in.(aprovada,publicada)"}, limit=str(limite))
         linhas = None
-        for colunas in ("codigo,dominios_afiliado,padrao_afiliado,dominios_destino,parametros_afiliado,id_afiliado,"
+        for colunas in ("codigo,modo,dominios_afiliado,padrao_afiliado,dominios_destino,parametros_afiliado,id_afiliado,"
                         "atribuicao_no_caminho",                       # migration 030
                         "codigo,dominios_afiliado,padrao_afiliado,dominios_destino,parametros_afiliado,id_afiliado",
                         "codigo,dominios_afiliado,padrao_afiliado",   # banco sem a migration 017
@@ -437,6 +437,7 @@ class SupabaseRepositorio(Repositorio):
                  "demo": l["produtos"]["demo"], "marketplace": l["produtos"]["marketplaces"]["codigo"],
                  "dominios": l["produtos"]["marketplaces"]["dominios_afiliado"],
                  "padrao": l["produtos"]["marketplaces"].get("padrao_afiliado"),
+                 "modo": l["produtos"]["marketplaces"].get("modo"),
                  "dominios_destino": l["produtos"]["marketplaces"].get("dominios_destino"),
                  "parametros_afiliado": l["produtos"]["marketplaces"].get("parametros_afiliado") or [],
                  "id_afiliado": l["produtos"]["marketplaces"].get("id_afiliado"),
