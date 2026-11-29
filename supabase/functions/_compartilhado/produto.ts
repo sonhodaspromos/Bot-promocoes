@@ -87,7 +87,7 @@ function primeiro<T>(v: T | T[] | undefined | null): T | null {
 
 /** "Antes: 419 reais com 90 centavos" (texto de acessibilidade do preço riscado do Mercado Livre). */
 function precoPorExtenso(t: string): number | null {
-  const m = t.match(/(\d[\d.]*)\s*reais(?:\s*com\s*(\d{1,2})\s*centavos?)?/i);
+  const m = t.match(/(\d[\d.]*)\s*reais(?:\s*(?:com|e|,)?\s*(\d{1,2})\s*centavos?)?/i);
   if (!m) return null;
   return numeroPreco(`${m[1].replace(/\./g, "")}.${(m[2] ?? "0").padStart(2, "0")}`);
 }
@@ -114,8 +114,8 @@ export function extrairProduto(html: string, urlFinal = ""): DadosProduto {
   let antigo: number | null = null;
   const riscado = html.match(/aria-label=["'](?:Antes|Antes de|De)[:\s]+([^"']+)["']/i)?.[1];
   if (riscado) antigo = precoPorExtenso(decodificar(riscado)) ?? numeroPreco(riscado);
-  if (!antigo) antigo = numeroPreco(html.match(/"original_price"\s*:\s*"?([\d.]+)"?/)?.[1]);
-  if (antigo && preco && antigo <= preco) antigo = null;
+  // "original_price" do JSON removido: veio em outra escala (34999 para R$ 349,99) e virou "preço de" 100x maior.
+  if (antigo && preco && (antigo <= preco || antigo > preco * 10)) antigo = null;
 
   const id = (typeof ld?.sku === "string" && ld.sku) || (typeof ld?.productID === "string" && ld.productID)
     || (urlFinal + " " + html.slice(0, 200000)).match(/\bMLB-?\d{6,}\b/)?.[0]?.replace("-", "") || null;
