@@ -196,7 +196,8 @@ class AwinFonte(FonteOfertas):
             qtd = _num(f.get("no of products"))
             if qtd is not None and qtd > MAX_PRODUTOS_FEED:
                 continue
-            saida.append({"loja_id": f.get("advertiser id", ""), "loja": f.get("advertiser name", ""), "url": url})
+            saida.append({"loja_id": f.get("advertiser id", ""), "loja": f.get("advertiser name", ""), "url": url,
+                          "produtos": qtd})
         return saida
 
     def catalogo(self) -> list[dict]:
@@ -326,7 +327,22 @@ class AwinFonte(FonteOfertas):
         lojas = self.lojas()
         nomes = ", ".join(l["nome"] for l in lojas[:8]) or "nenhuma ainda"
         if self.chave_feed:
-            feed = f"chave do feed OK ({len(self.feeds())} feed(s) de lojas aprovadas no Brasil)"
+            feeds = self.feeds()
+            feed = f"chave do feed OK ({len(feeds)} feed(s) de lojas aprovadas no Brasil)"
+            if feeds:   # amostra: baixa o menor feed e confere quantas linhas viram oferta válida (só leitura)
+                menor = min(feeds, key=lambda x: x["produtos"] if x["produtos"] is not None else float("inf"))
+                dados = self._baixar(menor["url"])
+                if dados is None:
+                    feed += f"; amostra {menor['loja']}: feed grande demais"
+                else:
+                    linhas = ler_csv(dados)
+                    for l in linhas:
+                        l.setdefault("merchant_name", menor["loja"])
+                        l.setdefault("merchant_id", menor["loja_id"])
+                    validas = [o for o in (self._oferta(l) for l in linhas) if o]
+                    colunas = ",".join(sorted(linhas[0])[:12]) if linhas else "-"
+                    feed += (f"; amostra {menor['loja']}: {len(validas)} de {len(linhas)} produto(s) lidos com preço "
+                             f"e link (colunas: {colunas})")
         else:
             feed = "SEM chave de feed (só cupons e comissões)"
         return f"awin: REAL ✔ conta {self.publisher_id} acessível; {len(lojas)} loja(s) aprovada(s): {nomes}; {feed}"
