@@ -347,3 +347,63 @@ def test_feed_no_formato_google_monta_o_link_com_o_seu_id():
                                "&ued=https%3A%2F%2Fwww.nike.com.br%2Fp%2Fg1")
     assert o.vendedor_nome == "Renner" and o.url_produto == "https://www.nike.com.br/p/g1"
     assert ofertas["G2"].disponivel is False and ofertas["G2"].preco_original is None
+
+
+# ---------------------------------------------------------------- link do feed (pclick.php) e conferência pelo feed
+def test_link_do_feed_pclick_comprova_atribuicao_pelo_parametro_a():
+    s = (SessaoFalsa().quando("GET", "www.awin1.com/pclick.php", _redir("https://www.lojasrenner.com.br/p/a1?awc=17713_1"))
+         .quando("GET", "lojasrenner.com.br/p/a1", RespostaFalsa(200)))
+    r = validar_link("https://www.awin1.com/pclick.php?p=A1&a=123456&m=17713", REDE, cliente(s, tentativas=1),
+                     padrao=r"^https://(www\.awin1\.com/(cread|pclick)\.php\?\S+|tidd\.ly/[A-Za-z0-9]+)",
+                     dominios_destino=["lojasrenner.com.br"], parametros_afiliado=["awinaffid", "a"], id_afiliado=PUB,
+                     exigir_atribuicao=True, atribuicao_no_caminho=True, resolver=lambda h: ["200.147.67.142"])
+    assert r.valido and r.atribuicao, r.motivo
+
+
+def test_consultar_pelo_feed():
+    f = fonte(sessao_awin())
+    assert f.suporta_consulta
+    o = f.consultar("A1")
+    assert o.preco == 59.90 and o.disponivel
+    assert f.consultar("NAO-EXISTE") is None          # todos os feeds lidos e o produto sumiu: indisponível
+
+
+def test_consultar_com_feed_faltando_nao_declara_indisponivel():
+    lista = LISTA.replace("Fora do servidor", "Outra").replace("https://golpe.example/feed.csv",
+                                                               "https://productdata.awin.com/datafeed/download/x/fid/4/")
+    s = (SessaoFalsa().quando("GET", "/1/feedList", RespostaFalsa(200, conteudo=lista.encode()))
+         .quando("GET", "/datafeed/download/x/fid/1/", RespostaFalsa(200, conteudo=FEED.encode()))
+         .quando("GET", "/datafeed/download/x/fid/4/", RespostaFalsa(500)))
+    f = fonte(s)
+    assert f.consultar("A1").preco == 59.90
+    with pytest.raises(ErroIntegracao):
+        f.consultar("NAO-EXISTE")
+
+
+def test_consultar_sem_chave_ou_feed_vazio_levanta_erro():
+    with pytest.raises(ErroIntegracao):
+        fonte(SessaoFalsa(), chave=None).consultar("A1")
+    vazio = SessaoFalsa().quando("GET", "/1/feedList", RespostaFalsa(200, conteudo=b'"URL"\n'))
+    with pytest.raises(ErroIntegracao):
+        fonte(vazio).consultar("A1")
+
+
+def test_monitor_confere_oferta_da_fila_da_awin_pelo_feed():
+    from app.servicos.monitor import ServicoMonitor
+    repo = MemoriaRepositorio()
+    for i, c in enumerate(repo.t["categorias"]):
+        c["palavras_chave"], c["ativa"] = (["blusa"], True) if i == 0 else (c["palavras_chave"], False)
+    repo.config["recursos.fonte_awin"] = True
+    repo.config["filtros.desconto_minimo"] = 0
+    repo.definir_modo("marketplaces", "awin", "real")
+    ServicoBusca(repo, {"awin": fonte(sessao_awin())}, novo_log()).executar(repo.configuracoes())
+    prod = next(p for p in repo.t["produtos"] if p["id_externo"] == "A1")
+    prod["verificado_em"] = None
+    prod["preco_atual"] = 70.0                     # o feed de hoje diz 59,90
+    feed_novo = FEED.replace(",59.90,99.90,", ",55.00,99.90,")
+    s = (SessaoFalsa().quando("GET", "/1/feedList", RespostaFalsa(200, conteudo=LISTA.encode()))
+         .quando("GET", "/datafeed/download/x/fid/1/", RespostaFalsa(200, conteudo=feed_novo.encode())))
+    feitas = ServicoMonitor(repo, {"awin": fonte(s)}, novo_log())._conferir_fila(repo.configuracoes(), 50)
+    assert feitas >= 1 and prod["preco_atual"] == 55.0 and prod["verificado_em"] is not None
+    promo = next(p for p in repo.t["promocoes"] if p["produto_id"] == prod["id"])
+    assert promo["preco_promocional"] == 55.0

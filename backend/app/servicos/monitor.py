@@ -112,9 +112,27 @@ class ServicoMonitor:
         for it in itens:
             if getattr(self, "_pagina_bloqueada", None):
                 break
-            if it["marketplace"] not in LER_PAGINA or not it.get("link_url"):
+            fonte = self.fontes.get(it["marketplace"])
+            if it["marketplace"] not in LER_PAGINA and not (fonte and fonte.suporta_consulta):
                 continue
             if _recente(it.get("verificado_em"), horas, self.relogio()):
+                continue
+            if it["marketplace"] not in LER_PAGINA:   # loja com API/feed (ex.: Awin): consulta oficial, sem ler página
+                try:
+                    atual = fonte.consultar(it["id_externo"])
+                    if atual is None:
+                        self.repo.atualizar_produto(it["produto_id"], float(it["preco_promocional"]), False, None)
+                        self.log.info("monitor", "Fila: produto saiu do catálogo da loja; oferta será pausada",
+                                      promocao_id=it["promocao_id"])
+                    else:
+                        self.repo.atualizar_produto(it["produto_id"], atual.preco, atual.disponivel, atual.preco_original)
+                        self.repo.sincronizar_oferta_na_fila(it["promocao_id"], atual.preco, None, False)
+                    feitas += 1
+                except (ErroIntegracao, ErroBanco) as e:
+                    self.log.aviso("monitor", "Fila: não deu para conferir na API da loja", promocao_id=it["promocao_id"],
+                                   erro=str(e))
+                continue
+            if not it.get("link_url"):
                 continue
             try:
                 dominios = list(it.get("dominios") or []) + list(it.get("dominios_destino") or [])
