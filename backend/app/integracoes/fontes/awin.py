@@ -94,7 +94,7 @@ def ler_csv(dados: bytes) -> list[dict]:
 class AwinFonte(FonteOfertas):
     codigo = "awin"
     modo = REAL
-    suporta_consulta = False      # o feed é um retrato do catálogo; a conferência de preço fica com o monitor
+    # consulta = procurar o produto no feed baixado nesta rodada (sem chamada extra). Só vale com a chave do feed.
     suporta_comissoes = True
     suporta_campanhas = True
 
@@ -108,6 +108,9 @@ class AwinFonte(FonteOfertas):
         self.http = http or ClienteHTTP("awin")
         self.relogio = relogio
         self.suporta_busca = bool(self.chave_feed)
+        self.suporta_consulta = bool(self.chave_feed)
+        self._feeds_incompletos = False
+        self._indice: dict[str, dict] | None = None
         self._lojas: list[dict] | None = None
         self._catalogo: list[dict] | None = None
 
@@ -205,8 +208,12 @@ class AwinFonte(FonteOfertas):
         if self._catalogo is None:
             linhas: list[dict] = []
             for f in self.feeds():
-                dados = self._baixar(f["url"])
+                try:
+                    dados = self._baixar(f["url"])
+                except ErroIntegracao:
+                    dados = None
                 if dados is None:
+                    self._feeds_incompletos = True   # feed grande demais ou fora do ar: ninguém dele vira "esgotado"
                     continue
                 for l in ler_csv(dados):
                     l.setdefault("merchant_name", f["loja"])
@@ -261,6 +268,27 @@ class AwinFonte(FonteOfertas):
             vendedor_nome=str(l.get("merchant_name") or "")[:120] or None,
             loja_oficial=None,   # a Awin não informa: nunca presumido
             gtin=gtin, marca=marca)
+
+    def consultar(self, id_externo):
+        """Situação do produto no feed de hoje. None (indisponível) SÓ quando todos os feeds foram lidos e o produto
+        sumiu; com feed faltando ou vazio, levanta erro e o monitor não mexe na oferta."""
+        if not self.chave_feed:
+            raise ErroIntegracao("Awin: sem chave do feed não dá para conferir preço", servico="awin")
+        if self._indice is None:
+            self._indice = {}
+            for l in self.catalogo():
+                pid = str(l.get("aw_product_id") or l.get("id") or "")
+                if pid:
+                    self._indice.setdefault(pid[:100], l)
+        if not self._indice:
+            raise ErroIntegracao("Awin: o feed veio vazio; confiro na próxima rodada", servico="awin")
+        linha = self._indice.get(str(id_externo))
+        if linha is None:
+            if self._feeds_incompletos:
+                raise ErroIntegracao("Awin: um dos feeds não foi lido; não dá para afirmar que o produto saiu",
+                                     servico="awin")
+            return None
+        return self._oferta(linha)
 
     def buscar(self, palavra, limite=30):
         if not self.chave_feed:

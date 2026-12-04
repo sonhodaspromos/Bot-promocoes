@@ -1,9 +1,14 @@
 name: Publicar painel
 
+# Publica o painel e, junto, o CATÁLOGO público (vitrine) em /loja/. Um único site no GitHub Pages:
+# o painel e o catálogo saem sempre no mesmo pacote, então um nunca apaga o outro.
+# De hora em hora o catálogo é refeito com os preços conferidos pelo bot.
 on:
   push:
     branches: [main]
-    paths: ["frontend/**", ".github/workflows/painel.yml"]
+    paths: ["frontend/**", "backend/app/servicos/vitrine.py", ".github/workflows/painel.yml"]
+  schedule:
+    - cron: "45 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -13,10 +18,11 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   testar:
+    if: github.event_name != 'schedule'   # de hora em hora só o catálogo muda; o painel foi testado no push
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -29,9 +35,28 @@ jobs:
 
   empacotar:
     needs: testar          # painel com teste falhando não é publicado
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+      # Catálogo: se falhar (banco fora do ar etc.), o painel é publicado mesmo assim, sem a loja.
+      - name: Gerar catálogo (vitrine) em /loja/
+        continue-on-error: true
+        working-directory: backend
+        run: python -m app.main vitrine
+        env:
+          AMBIENTE: ${{ vars.AMBIENTE }}
+          INTEGRACOES_ATIVAS: ${{ vars.INTEGRACOES_ATIVAS }}
+          RECURSOS_DESLIGADOS: ${{ vars.RECURSOS_DESLIGADOS }}
+          VITRINE_SAIDA: ${{ github.workspace }}/frontend/painel/loja
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

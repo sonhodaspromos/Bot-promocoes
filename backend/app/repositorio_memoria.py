@@ -70,11 +70,11 @@ class MemoriaRepositorio(Repositorio):
                 ("amazon", "Amazon", ["amzn.to", "www.amazon.com.br", "amazon.com.br"], "desativado", None),
                 ("magalu", "Magalu", [], "manual", None),
                 ("awin", "Awin", ["awin1.com", "tidd.ly"], "desativado",
-                 r"^https://(www\.awin1\.com/cread\.php\?\S+|tidd\.ly/[A-Za-z0-9]+)")]:
+                 r"^https://(www\.awin1\.com/(cread|pclick)\.php\?\S+|tidd\.ly/[A-Za-z0-9]+)")]:
             destino = {"shopee": ["shopee.com.br"], "mercado_livre": ["mercadolivre.com.br", "mercadolivre.com"]}.get(codigo, [])
             self.t["marketplaces"].append({"id": self._id(), "codigo": codigo, "nome": nome, "padrao_afiliado": padrao,
                                            "dominios_afiliado": doms, "modo": modo, "ativo": True, "dominios_destino": destino,
-                                           "parametros_afiliado": ["awinaffid"] if codigo == "awin" else [],
+                                           "parametros_afiliado": ["awinaffid", "a"] if codigo == "awin" else [],
                                            "id_afiliado": None, "atribuicao_no_caminho": codigo == "awin"})
         for codigo, tipo, limite in [("telegram", "telegram", 200), ("instagram_story", "instagram_story", 45),
                                      ("instagram_feed", "instagram_feed", 1)]:

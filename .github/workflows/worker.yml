@@ -37,7 +37,6 @@ jobs:
           AMBIENTE: ${{ vars.AMBIENTE }}
           INTEGRACOES_ATIVAS: ${{ vars.INTEGRACOES_ATIVAS }}
           RECURSOS_DESLIGADOS: ${{ vars.RECURSOS_DESLIGADOS }}
-          VITRINE_SAIDA: ${{ github.workspace }}/vitrine
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
@@ -45,21 +44,5 @@ jobs:
           WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
           WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
           WHATSAPP_TEMPLATE: ${{ secrets.WHATSAPP_TEMPLATE }}
-      # Publicação da vitrine: opcional e desligada por padrão (variável VITRINE_PUBLICAR=sim).
-      - name: Enviar vitrine para o GitHub Pages
-        if: vars.VITRINE_PUBLICAR == 'sim' && hashFiles('vitrine/index.html') != ''
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: vitrine
-
-  publicar-vitrine:
-    needs: worker
-    if: vars.VITRINE_PUBLICAR == 'sim'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-    steps:
-      - uses: actions/deploy-pages@v5
+      # O catálogo (vitrine) é publicado pelo workflow "Publicar painel", junto com o painel, em /loja/.
+      # Publicar daqui substituiria o site inteiro do GitHub Pages e apagaria o painel.
